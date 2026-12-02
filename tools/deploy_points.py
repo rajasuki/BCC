@@ -1,0 +1,47 @@
+"""
+Find deploy points on saved scout frames, offline. Pass --show to see the outline lines the
+rays hit and the points drawn over each frame (any key for the next one).
+
+  python -m tools.deploy_points templates/initial_collection/adb_frame_*.png --show
+"""
+
+import argparse
+from pathlib import Path
+
+import cv2
+
+from vision.deploy import UI_RECTS, deck_slots, deploy_points, outline_lines, outline_mask
+from vision.overlay import draw_deploy
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("frames", nargs="+", type=Path)
+    parser.add_argument("--show", action="store_true", help="display an overlay for each frame")
+    args = parser.parse_args()
+
+    for path in args.frames:
+        frame = cv2.imread(str(path))
+        if frame is None:
+            raise SystemExit(f"could not read {path}")
+
+        points = deploy_points(frame)
+        slots = deck_slots(frame)
+        print(f"{path}  {len(points):>2} deploy points  {len(slots)} deck slots at x {[s.x for s in slots]}")
+
+        if args.show:
+            overlay = frame.copy()
+            for x0, y0, x1, y1 in UI_RECTS:
+                cv2.rectangle(overlay, (x0, y0), (x1, y1), (128, 128, 128), 2)
+            draw_deploy(overlay, outline_lines(outline_mask(frame)), points, [(s, s.label) for s in slots])
+            cv2.namedWindow("deploy points", cv2.WINDOW_NORMAL)
+            cv2.resizeWindow("deploy points", 960, 540)
+            cv2.imshow("deploy points", overlay)
+            if cv2.waitKey(0) & 0xFF in (ord("q"), 27):
+                break
+
+    cv2.destroyAllWindows()
+
+
+if __name__ == "__main__":
+    main()
